@@ -1,0 +1,216 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Start & Finance Your Company Simulator</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <style>
+    body{font-family:Arial,sans-serif;margin:0;background:#0f172a;color:white;}
+    .container{width:90%;max-width:1200px;margin:auto;padding:30px 0;}
+    h1{text-align:center;margin-bottom:10px;font-size:42px;}
+    .subtitle{text-align:center;color:#cbd5e1;margin-bottom:40px;line-height:1.5;}
+    .card{background:#1e293b;padding:25px;border-radius:20px;margin-bottom:30px;box-shadow:0 0 10px rgba(0,0,0,.4);}
+    h2{margin-top:0;color:#38bdf8;}
+    h3{color:#facc15;margin-bottom:6px;}
+    label{display:block;margin-top:15px;margin-bottom:5px;}
+    select,input{width:100%;padding:10px;border-radius:10px;border:none;margin-bottom:10px;font-size:16px;box-sizing:border-box;}
+    button{background:#38bdf8;color:#0f172a;border:none;border-radius:10px;padding:12px 18px;font-weight:bold;cursor:pointer;margin-top:8px;}
+    .result{margin-top:15px;background:#334155;padding:15px;border-radius:10px;line-height:1.55;}
+    .context{background:#0f172a;border-left:4px solid #38bdf8;padding:14px;border-radius:10px;color:#dbeafe;line-height:1.5;margin-bottom:15px;}
+    .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:15px;margin-top:15px;}
+    .mini{background:#334155;padding:15px;border-radius:14px;line-height:1.45;}
+    canvas{background:white;border-radius:10px;padding:10px;margin-top:20px;}
+    .summary{background:#0284c7;padding:25px;border-radius:20px;font-size:18px;line-height:1.8;}
+    .highlight{color:#facc15;font-weight:bold;}
+    .flex{display:flex;gap:20px;flex-wrap:wrap;}
+    .flex .card{flex:1;min-width:300px;}
+  </style>
+</head>
+<body>
+<div class="container">
+  <h1>Start & Finance Your Company</h1>
+  <p class="subtitle">
+    You are starting a business and need to make three connected financial decisions: what legal structure fits your goals, how expensive a loan would be over time, and whether bond financing would make sense if your company grows large enough.
+  </p>
+
+  <div class="flex">
+    <div class="card">
+      <h2>1. Choose Your Business Entity</h2>
+      <div class="context">
+        Before raising money, a founder has to decide how the business will be organized. This choice affects personal liability, taxes, control, paperwork, and how easy it is to attract outside funding.
+      </div>
+
+      <label>What matters most to you?</label>
+      <select id="prioritySelect">
+        <option value="simplicity">Easy setup and simple taxes</option>
+        <option value="liability">Protecting personal assets</option>
+        <option value="capital">Raising large amounts of capital</option>
+        <option value="control">Keeping control of decisions</option>
+      </select>
+
+      <label>Select Entity Type</label>
+      <select id="entitySelect">
+        <option value="sole">Sole Proprietorship</option>
+        <option value="llc">LLC</option>
+        <option value="corp">Corporation</option>
+      </select>
+
+      <div class="result" id="entityResult"></div>
+      <div class="grid" id="entityComparison"></div>
+    </div>
+
+    <div class="card">
+      <h2>2. Loan Repayment</h2>
+      <div class="context">
+        Many new businesses use loans to pay for equipment, inventory, rent, or startup costs. This calculator estimates the monthly payment and total interest so the founder can see how the loan affects cash flow.
+      </div>
+
+      <label>Loan Amount ($)</label>
+      <input type="number" id="loanAmount" value="100000" oninput="calculateLoan()">
+      <label>Annual Interest Rate (%)</label>
+      <input type="number" id="loanRate" value="6" oninput="calculateLoan()">
+      <label>Years to Repay</label>
+      <input type="number" id="loanYears" value="10" oninput="calculateLoan()">
+      <button onclick="calculateLoan()">Calculate Loan</button>
+      <div class="result" id="loanResult"></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>3. Bond Financing & Interest Rate Risk</h2>
+    <div class="context">
+      Bonds are another way a larger company can borrow money. Instead of getting one bank loan, the company sells debt to investors and promises coupon payments plus repayment of face value at maturity. This section shows how market interest rates affect the price investors would be willing to pay for the bond.
+    </div>
+
+    <label>Face Value per Bond ($)</label>
+    <input type="number" id="faceValue" value="1000" oninput="calculateBond()">
+    <label>Coupon Rate (%)</label>
+    <input type="number" id="couponRate" value="8" oninput="calculateBond()">
+    <label>Years to Maturity</label>
+    <input type="number" id="maturity" value="10" oninput="calculateBond()">
+    <label>Market Yield / YTM (%)</label>
+    <input type="range" id="ytm" min="1" max="15" value="8" step="0.1" oninput="calculateBond()">
+    <p>YTM: <span id="ytmDisplay">8</span>%</p>
+    <div class="result" id="bondResult"></div>
+    <canvas id="bondChart"></canvas>
+  </div>
+
+  <div class="summary">
+    <h2>Final Business Finance Summary</h2>
+    <p id="finalSummary"></p>
+  </div>
+</div>
+
+<script>
+  let latestLoan = {payment:0,total:0,interest:0};
+  let latestBond = {price:0,status:""};
+  let chart;
+
+  function updateEntity(){
+    const entity = document.getElementById("entitySelect").value;
+    const priority = document.getElementById("prioritySelect").value;
+    const result = document.getElementById("entityResult");
+    const comparison = document.getElementById("entityComparison");
+
+    const data = {
+      sole:{name:"Sole Proprietorship", liability:"Unlimited personal liability", taxes:"Usually simplest tax treatment", capital:"Hardest to raise outside capital", risk:"Highest personal risk", best:"Best for a very small business where simplicity matters most."},
+      llc:{name:"LLC", liability:"Limited liability protection", taxes:"Flexible tax treatment", capital:"Moderate ability to raise capital", risk:"Lower personal risk than sole proprietorship", best:"Best for founders who want liability protection without corporation-level complexity."},
+      corp:{name:"Corporation", liability:"Limited liability protection", taxes:"May face corporate taxation issues", capital:"Strongest ability to raise capital through stock or bonds", risk:"Business risk is more separated from personal assets", best:"Best for companies planning to grow, add investors, or issue securities."}
+    };
+
+    let recommendation = "";
+    if(priority === "simplicity") recommendation = "Based on your priority, a sole proprietorship may be attractive because it is easiest to start, but it exposes you to more personal risk.";
+    if(priority === "liability") recommendation = "Based on your priority, an LLC or corporation may fit better because both separate the business from your personal assets.";
+    if(priority === "capital") recommendation = "Based on your priority, a corporation is usually the strongest fit because it is built for raising larger amounts of outside capital.";
+    if(priority === "control") recommendation = "Based on your priority, a sole proprietorship or LLC may fit better because the founder can often keep more direct control.";
+
+    result.innerHTML = `<b>${data[entity].name}</b><br><br>${data[entity].best}<br><br><b>Recommendation note:</b> ${recommendation}`;
+
+    comparison.innerHTML = `
+      <div class="mini"><h3>Liability</h3>${data[entity].liability}</div>
+      <div class="mini"><h3>Taxes</h3>${data[entity].taxes}</div>
+      <div class="mini"><h3>Raising Capital</h3>${data[entity].capital}</div>
+      <div class="mini"><h3>Risk</h3>${data[entity].risk}</div>
+    `;
+    updateFinalSummary();
+  }
+
+  function calculateLoan(){
+    const P = parseFloat(document.getElementById("loanAmount").value) || 0;
+    const annualRate = (parseFloat(document.getElementById("loanRate").value) || 0) / 100;
+    const years = parseFloat(document.getElementById("loanYears").value) || 0;
+    const r = annualRate / 12;
+    const n = years * 12;
+    let payment = 0;
+    if(r === 0){ payment = P / n; }
+    else{ payment = (P * r) / (1 - Math.pow(1 + r, -n)); }
+    const total = payment * n;
+    const interest = total - P;
+    latestLoan = {payment,total,interest};
+
+    const interestShare = total > 0 ? (interest / total) * 100 : 0;
+    let analysis = `Your estimated monthly payment is $${payment.toFixed(2)}. Over ${years} years, you would repay about $${total.toFixed(2)}, which means $${interest.toFixed(2)} is interest.`;
+    if(interestShare > 30){
+      analysis += ` Interest makes up about ${interestShare.toFixed(1)}% of the total repayment, so this loan is relatively expensive. A lower rate, shorter term, or smaller loan would reduce the total interest paid.`;
+    } else {
+      analysis += ` Interest makes up about ${interestShare.toFixed(1)}% of the total repayment. The payment is lower because the interest rate and term create a more manageable borrowing cost.`;
+    }
+
+    document.getElementById("loanResult").innerHTML = `<b>Monthly Payment:</b> $${payment.toFixed(2)}<br><b>Total Paid:</b> $${total.toFixed(2)}<br><b>Total Interest:</b> $${interest.toFixed(2)}<br><br><b>Analysis:</b> ${analysis}`;
+    updateFinalSummary();
+  }
+
+  function bondPrice(FV,couponRate,years,ytm){
+    const C = FV * couponRate;
+    if(ytm === 0) return (C * years) + FV;
+    return C * ((1 - (1 / Math.pow(1 + ytm, years))) / ytm) + FV / Math.pow(1 + ytm, years);
+  }
+
+  function calculateBond(){
+    const FV = parseFloat(document.getElementById("faceValue").value) || 0;
+    const couponRate = (parseFloat(document.getElementById("couponRate").value) || 0) / 100;
+    const years = parseFloat(document.getElementById("maturity").value) || 0;
+    const ytm = (parseFloat(document.getElementById("ytm").value) || 0) / 100;
+    document.getElementById("ytmDisplay").innerText = (ytm*100).toFixed(1);
+
+    const price = bondPrice(FV,couponRate,years,ytm);
+    let status = "Par Bond";
+    if(price > FV + 0.01) status = "Premium Bond";
+    if(price < FV - 0.01) status = "Discount Bond";
+    latestBond = {price,status};
+
+    let explanation = "";
+    if(status === "Premium Bond") explanation = "Investors are willing to pay more than face value because the coupon rate is higher than the market yield. For the company, this means the promised coupon is attractive to investors.";
+    else if(status === "Discount Bond") explanation = "Investors would pay less than face value because the market yield is higher than the coupon rate. For the company, this signals that borrowing is more expensive when market rates rise.";
+    else explanation = "The bond is priced near face value because the coupon rate and market yield are about equal.";
+
+    document.getElementById("bondResult").innerHTML = `<b>Bond Price:</b> $${price.toFixed(2)}<br><b>Status:</b> ${status}<br><br><b>Business meaning:</b> ${explanation}<br><br><b>Risk note:</b> Longer maturity bonds are usually more sensitive to interest rate changes because distant cash flows are discounted for more periods.`;
+    updateChart(FV,couponRate,years);
+    updateFinalSummary();
+  }
+
+  function updateChart(FV,couponRate,years){
+    const labels = [], data = [];
+    for(let i=1;i<=15;i++){
+      labels.push(i + "%");
+      data.push(bondPrice(FV,couponRate,years,i/100));
+    }
+    const ctx = document.getElementById("bondChart");
+    if(chart) chart.destroy();
+    chart = new Chart(ctx,{type:"line",data:{labels,datasets:[{label:"Bond Price",data,borderWidth:3,tension:.25}]},options:{responsive:true,plugins:{legend:{labels:{color:"black"}}},scales:{x:{ticks:{color:"black"}},y:{ticks:{color:"black"}}}}});
+  }
+
+  function updateFinalSummary(){
+    const entityText = document.getElementById("entitySelect").selectedOptions[0].text;
+    document.getElementById("finalSummary").innerHTML = `You selected <span class="highlight">${entityText}</span>. Your loan estimate is <span class="highlight">$${latestLoan.payment.toFixed(2)}</span> per month, with total interest of <span class="highlight">$${latestLoan.interest.toFixed(2)}</span>. If the company later uses bond financing, the current estimated bond price is <span class="highlight">$${latestBond.price.toFixed(2)}</span>, classified as a <span class="highlight">${latestBond.status}</span>. Together, these results show how business structure, borrowing terms, and market interest rates affect startup financing decisions.`;
+  }
+
+  document.getElementById("entitySelect").addEventListener("change", updateEntity);
+  document.getElementById("prioritySelect").addEventListener("change", updateEntity);
+  updateEntity();
+  calculateLoan();
+  calculateBond();
+</script>
+</body>
+</html>
